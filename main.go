@@ -132,7 +132,7 @@ func (c *FileCollector) Collect(files []string, output io.Writer) error {
 				output,
 				"========================================\n"+
 					"FILE: %s\n"+
-					"========================================\n\n",
+					"========================================\n",
 				filepath.ToSlash(relPath),
 			)
 
