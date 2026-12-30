@@ -297,24 +297,38 @@ func readFileList() ([]string, error) {
 
 func parseFileNames(line string) []string {
 	line = cleanInput(line)
-
-	re := regexp.MustCompile(
-		`[a-zA-Z0-9_./\\-]+\.[a-zA-Z0-9]+`,
-	)
-
-	matches := re.FindAllString(line, -1)
-
-	var files []string
-
-	for _, match := range matches {
-		name := cleanInput(match)
-
-		if name != "" {
-			files = append(files, name)
-		}
+	if line == "" {
+		return nil
 	}
 
-	return files
+	pattern := regexp.MustCompile(
+		`[a-zA-Z0-9_.-]+(?:[\\/][a-zA-Z0-9_.-]+)*[\\/]?`,
+	)
+
+	matches := pattern.FindAllString(line, -1)
+
+	var result []string
+	seen := make(map[string]struct{})
+
+	for _, match := range matches {
+		match = strings.TrimSpace(match)
+		match = strings.Trim(match, "`\"'")
+
+		if match == "" {
+			continue
+		}
+
+		// Убираем повторяющиеся пути.
+		key := filepath.Clean(match)
+		if _, exists := seen[key]; exists {
+			continue
+		}
+
+		seen[key] = struct{}{}
+		result = append(result, match)
+	}
+
+	return result
 }
 
 func cleanInput(value string) string {
