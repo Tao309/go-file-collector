@@ -76,7 +76,7 @@ func NewFileCollector(root string) (*FileCollector, error) {
 }
 
 func (c *FileCollector) FindFiles(name string) []string {
-	name = strings.TrimSpace(name)
+	name = cleanInput(name)
 
 	if name == "" {
 		return nil
@@ -87,12 +87,57 @@ func (c *FileCollector) FindFiles(name string) []string {
 		candidate := filepath.Join(c.root, filepath.Clean(name))
 
 		rel, err := filepath.Rel(c.root, candidate)
-		if err == nil && rel != ".." &&
+		if err == nil &&
+			rel != ".." &&
 			!strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
 
 			info, err := os.Stat(candidate)
-			if err == nil && info.Mode().IsRegular() {
-				return []string{rel}
+			if err == nil {
+				// Если указана папка, собираем все файлы внутри неё.
+				if info.IsDir() {
+					var files []string
+
+					err := filepath.WalkDir(
+						candidate,
+						func(path string, entry os.DirEntry, err error) error {
+							if err != nil {
+								return err
+							}
+
+							if entry.IsDir() || !entry.Type().IsRegular() {
+								return nil
+							}
+
+							relPath, err := filepath.Rel(c.root, path)
+							if err != nil {
+								return err
+							}
+
+							files = append(files, relPath)
+
+							return nil
+						},
+					)
+
+					if err == nil {
+						sort.Strings(files)
+						return files
+					}
+
+					fmt.Fprintf(
+						os.Stderr,
+						"[ERROR] Не удалось прочитать папку %s: %v\n",
+						name,
+						err,
+					)
+
+					return nil
+				}
+
+				// Если указан обычный файл.
+				if info.Mode().IsRegular() {
+					return []string{rel}
+				}
 			}
 		}
 	}
@@ -118,15 +163,16 @@ func (c *FileCollector) Collect(files []string, output io.Writer) error {
 			fullPath := filepath.Join(c.root, relPath)
 
 			content, err := os.ReadFile(fullPath)
+			if err != nil {
+				fmt.Fprintf(os.Stderr, "[ERROR] %s: %v\n", relPath, err)
+				continue
+			}
+
 			content = []byte(strings.ReplaceAll(
 				string(content),
 				"\uFEFF",
 				"",
 			))
-			if err != nil {
-				fmt.Fprintf(os.Stderr, "[ERROR] %s: %v\n", relPath, err)
-				continue
-			}
 
 			fmt.Fprintf(
 				output,
